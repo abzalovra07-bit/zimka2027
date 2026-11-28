@@ -352,6 +352,25 @@
     </form>
   </div></div>
 
+  <div id="myTgModal" class="modal-overlay"><div class="modal">
+    <h2 id="myTgModalTitle">Мой Telegram</h2>
+    <form id="myTgForm">
+      <input type="hidden" id="myTgOrgId" />
+      <div class="form-group">
+        <label>Telegram @username</label>
+        <input type="text" id="myTgUsername" placeholder="Например: @username" />
+      </div>
+      <div class="form-group">
+        <label>Telegram ID (числовой chat_id для бота)</label>
+        <input type="text" id="myTgChatId" placeholder="Например: 512345678" />
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="cancelMyTg">Отмена</button>
+        <button type="submit" class="btn btn-primary">Сохранить</button>
+      </div>
+    </form>
+  </div></div>
+
   <div id="tgGuideModal" class="modal-overlay"><div class="modal">
     <h2>Как подключить уведомления в Telegram</h2>
     <div style="font-size:0.9rem;color:var(--text);line-height:1.6;">
@@ -359,8 +378,8 @@
       <p style="margin-bottom:12px;color:var(--text-muted);">
         1. Откройте Telegram и напишите боту <strong>@userinfobot</strong> (или найдите бота смены и нажмите <strong>/start</strong>).<br>
         2. Скопируйте ваш числовой <strong>ID</strong> (например, <code>512345678</code>).<br>
-        3. Откройте вкладку <strong>«Организаторы»</strong>, нажмите на свою карточку (админ — <strong>«Изменить»</strong>) и вставьте число в поле <strong>«Telegram ID»</strong>.<br>
-        4. Нажмите <strong>«Сохранить»</strong> — после этого уведомления о задачах и итогах дня в 23:00 начнут приходить в личку.
+        3. Вверху экрана выберите себя в списке <strong>«Я: ...»</strong>, откройте вкладку <strong>«Организаторы»</strong>, нажмите на свою карточку и нажмите <strong>«Указать мой TG ID»</strong> (либо отправьте свой ID администратору — в админке поле доступно на любой карточке).<br>
+        4. Вставьте ваш <code>@username</code> и числовой <strong>ID</strong> и нажмите <strong>«Сохранить»</strong> — после этого уведомления о задачах и итогах дня в 23:00 начнут приходить в личку.
       </p>
     </div>
     <div class="modal-actions">
@@ -1067,7 +1086,9 @@ function renderOrganizers(){
       const tgLabel = tg.username ? `${escapeHtml(tg.username)}${tg.chatId ? ' ✓' : ''}` : (tg.chatId ? `ID: ${escapeHtml(tg.chatId)}` : '');
       return `${o.role?escapeHtml(o.role)+' · ':''}${o.phone?escapeHtml(o.phone):''}${tgLabel?' · '+tgLabel:''}`;
     })()}</p></div>
-    ${state.isAdmin?`<button class="btn btn-ghost btn-sm btn-edit-org" data-id="${o.id}">Изменить</button>`:''}
+    ${state.isAdmin
+      ? `<button class="btn btn-ghost btn-sm btn-edit-org" data-id="${o.id}">Изменить</button>`
+      : (state.currentUserId === o.id ? `<button class="btn btn-ghost btn-sm btn-my-tg" data-id="${o.id}">Мой ТГ</button>` : '')}
   </div>`).join('');
   list.querySelectorAll('.org-card').forEach(card=>{
     card.addEventListener('click', e=>{
@@ -1078,6 +1099,10 @@ function renderOrganizers(){
   list.querySelectorAll('.btn-edit-org').forEach(b=>b.addEventListener('click',e=>{
     e.stopPropagation();
     openOrgModal(b.dataset.id);
+  }));
+  list.querySelectorAll('.btn-my-tg').forEach(b=>b.addEventListener('click',e=>{
+    e.stopPropagation();
+    openMyTgModal(b.dataset.id);
   }));
 }
 
@@ -1218,6 +1243,17 @@ function openOrgModal(id=null){
     document.getElementById('deleteOrgWrap').style.display='none';
   }
   openModal('orgModal');
+}
+
+function openMyTgModal(orgId){
+  const o = state.organizers.find(x => x.id === orgId);
+  if(!o) return;
+  const tg = parseTgField(o.telegram);
+  document.getElementById('myTgOrgId').value = o.id;
+  document.getElementById('myTgModalTitle').textContent = `Мой Telegram · ${o.name}`;
+  document.getElementById('myTgUsername').value = tg.username || '';
+  document.getElementById('myTgChatId').value = tg.chatId || '';
+  openModal('myTgModal');
 }
 
 async function init(){
@@ -1385,6 +1421,23 @@ async function init(){
     }
   });
   document.getElementById('cancelOrg').addEventListener('click',()=>closeModal('orgModal'));
+
+  document.getElementById('myTgForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const orgId = document.getElementById('myTgOrgId').value;
+    const o = state.organizers.find(x => x.id === orgId);
+    if(!o) return;
+    const packedTg = packTgField(document.getElementById('myTgUsername').value, document.getElementById('myTgChatId').value);
+    const updated = { ...o, telegram: packedTg };
+    if(await saveOrganizer(updated)){
+      const idx = state.organizers.findIndex(x => x.id === orgId);
+      if(idx !== -1) state.organizers[idx] = updated;
+      closeModal('myTgModal');
+      renderOrganizers();
+      showToast('Telegram сохранён');
+    }
+  });
+  document.getElementById('cancelMyTg').addEventListener('click', () => closeModal('myTgModal'));
   document.getElementById('deleteOrg').addEventListener('click',async()=>{
     const id=document.getElementById('orgId').value;
     if(confirm('Удалить организатора?') && await deleteOrganizerDb(id)){
