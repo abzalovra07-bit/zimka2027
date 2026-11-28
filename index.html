@@ -378,7 +378,7 @@
       <p style="margin-bottom:12px;color:var(--text-muted);">
         1. Откройте Telegram и напишите боту <strong>@userinfobot</strong> (или найдите бота смены и нажмите <strong>/start</strong>).<br>
         2. Скопируйте ваш числовой <strong>ID</strong> (например, <code>512345678</code>).<br>
-        3. Вверху экрана выберите себя в списке <strong>«Я: ...»</strong>, откройте вкладку <strong>«Организаторы»</strong>, нажмите на свою карточку и нажмите <strong>«Указать мой TG ID»</strong> (либо отправьте свой ID администратору — в админке поле доступно на любой карточке).<br>
+        3. Вверху экрана выберите себя в списке <strong>«Я: ...»</strong>, откройте вкладку <strong>«Организаторы»</strong> и нажмите <strong>«Мой ТГ»</strong> на своей карточке (после сохранения поменять данные сможет только админ).<br>
         4. Вставьте ваш <code>@username</code> и числовой <strong>ID</strong> и нажмите <strong>«Сохранить»</strong> — после этого уведомления о задачах и итогах дня в 23:00 начнут приходить в личку.
       </p>
     </div>
@@ -1079,17 +1079,21 @@ function renderOrganizers(){
   const empty=document.getElementById('orgEmpty');
   if(!state.organizers.length){ list.innerHTML=''; empty.style.display='block'; return; }
   empty.style.display='none';
-  list.innerHTML=state.organizers.map(o=>`<div class="org-card" data-id="${o.id}" style="cursor:pointer;">
+  list.innerHTML=state.organizers.map(o=>{
+    const tg = parseTgField(o.telegram);
+    const tgParts = [];
+    if(tg.username) tgParts.push(escapeHtml(tg.username));
+    if(tg.chatId) tgParts.push(state.isAdmin ? `ID: ${escapeHtml(tg.chatId)} ✓` : 'ТГ подключён ✓');
+    const tgLabel = tgParts.join(' · ');
+    const canFillOwnTg = !state.isAdmin && state.currentUserId === o.id && (!tg.username || !tg.chatId);
+    return `<div class="org-card" data-id="${o.id}" style="cursor:pointer;">
     <div class="org-info"><h3>${escapeHtml(o.name)}</h3>
-    <p>${(() => {
-      const tg = parseTgField(o.telegram);
-      const tgLabel = tg.username ? `${escapeHtml(tg.username)}${tg.chatId ? ' ✓' : ''}` : (tg.chatId ? `ID: ${escapeHtml(tg.chatId)}` : '');
-      return `${o.role?escapeHtml(o.role)+' · ':''}${o.phone?escapeHtml(o.phone):''}${tgLabel?' · '+tgLabel:''}`;
-    })()}</p></div>
+    <p>${o.role?escapeHtml(o.role)+' · ':''}${o.phone?escapeHtml(o.phone):''}${tgLabel?' · '+tgLabel:''}</p></div>
     ${state.isAdmin
       ? `<button class="btn btn-ghost btn-sm btn-edit-org" data-id="${o.id}">Изменить</button>`
-      : (state.currentUserId === o.id ? `<button class="btn btn-ghost btn-sm btn-my-tg" data-id="${o.id}">Мой ТГ</button>` : '')}
-  </div>`).join('');
+      : (canFillOwnTg ? `<button class="btn btn-ghost btn-sm btn-my-tg" data-id="${o.id}">Мой ТГ</button>` : '')}
+  </div>`;
+  }).join('');
   list.querySelectorAll('.org-card').forEach(card=>{
     card.addEventListener('click', e=>{
       if(e.target.closest('button')) return;
@@ -1216,9 +1220,11 @@ function openOrgInfo(id){
       const userLink = tg.username
         ? `<a href="https://t.me/${escapeHtml(tg.username.replace('@',''))}" target="_blank" style="color:var(--accent)">${escapeHtml(tg.username)}</a>`
         : '—';
-      const idText = tg.chatId ? escapeHtml(tg.chatId) : 'не указан';
+      const statusText = tg.chatId
+        ? (state.isAdmin ? `Подключён ✓ (ID: ${escapeHtml(tg.chatId)})` : 'Подключён ✓')
+        : 'Не подключён';
       return `<div style="margin-bottom:12px;"><div class="event-section-title">Telegram</div><div>${userLink}</div></div>
-              <div style="margin-bottom:12px;"><div class="event-section-title">Telegram ID (уведомления бота)</div><div style="color:${tg.chatId?'var(--text)':'var(--text-muted)'}">${idText}</div></div>`;
+              <div style="margin-bottom:12px;"><div class="event-section-title">Уведомления бота</div><div style="color:${tg.chatId?'var(--success)':'var(--text-muted)'}">${statusText}</div></div>`;
     })()}`;
   document.getElementById('viewEditInv').style.display='none';
   openModal('viewEventModal');
@@ -1249,10 +1255,34 @@ function openMyTgModal(orgId){
   const o = state.organizers.find(x => x.id === orgId);
   if(!o) return;
   const tg = parseTgField(o.telegram);
+  if(!state.isAdmin && tg.username && tg.chatId){
+    showToast('Telegram уже привязан. Изменить может только админ');
+    return;
+  }
   document.getElementById('myTgOrgId').value = o.id;
   document.getElementById('myTgModalTitle').textContent = `Мой Telegram · ${o.name}`;
-  document.getElementById('myTgUsername').value = tg.username || '';
-  document.getElementById('myTgChatId').value = tg.chatId || '';
+
+  const userInp = document.getElementById('myTgUsername');
+  const idInp = document.getElementById('myTgChatId');
+
+  if(!state.isAdmin && tg.username){
+    userInp.value = tg.username;
+    userInp.disabled = true;
+  } else {
+    userInp.value = tg.username || '';
+    userInp.disabled = false;
+  }
+
+  if(!state.isAdmin && tg.chatId){
+    idInp.value = '';
+    idInp.placeholder = 'Подключён ✓ (изменить может только админ)';
+    idInp.disabled = true;
+  } else {
+    idInp.value = state.isAdmin ? (tg.chatId || '') : '';
+    idInp.placeholder = 'Например: 512345678';
+    idInp.disabled = false;
+  }
+
   openModal('myTgModal');
 }
 
@@ -1425,9 +1455,22 @@ async function init(){
   document.getElementById('myTgForm').addEventListener('submit', async e => {
     e.preventDefault();
     const orgId = document.getElementById('myTgOrgId').value;
+    await loadData();
     const o = state.organizers.find(x => x.id === orgId);
     if(!o) return;
-    const packedTg = packTgField(document.getElementById('myTgUsername').value, document.getElementById('myTgChatId').value);
+    const existingTg = parseTgField(o.telegram);
+
+    let nextUsername = existingTg.username;
+    let nextChatId = existingTg.chatId;
+
+    if(state.isAdmin || !existingTg.username){
+      nextUsername = document.getElementById('myTgUsername').value.trim();
+    }
+    if(state.isAdmin || !existingTg.chatId){
+      nextChatId = document.getElementById('myTgChatId').value.trim();
+    }
+
+    const packedTg = packTgField(nextUsername, nextChatId);
     const updated = { ...o, telegram: packedTg };
     if(await saveOrganizer(updated)){
       const idx = state.organizers.findIndex(x => x.id === orgId);
