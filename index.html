@@ -360,6 +360,7 @@ const SUPABASE_KEY = 'sb_publishable_beEu6tuM7MErQ5J2PMrwwQ_FQ9-J0M4';
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const ADMIN_PASSWORD = '12345';
 const TELEGRAM_BOT_TOKEN = '9256541417:AAEfrD7stWPWvN2TdxzUUJaoLncOgkT4FjI';
+const GOOGLE_SHEETS_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbzBD44L_smQIdouYOFhqmGg-kJd5on7R_l50CGG-Fobtx_qySs6IGp58CMx_V7XOvrq/exec';
 
 const DAYS = [];
 for (let d = 2; d <= 10; d++) {
@@ -1392,6 +1393,22 @@ async function init(){
     else rec.responses.push(entry);
 
     if(await saveDailyReviewRecord(rec)){
+      if(GOOGLE_SHEETS_WEBHOOK_URL && GOOGLE_SHEETS_WEBHOOK_URL.startsWith('http')){
+        fetch(GOOGLE_SHEETS_WEBHOOK_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            date: dateStr,
+            authorName: entry.authorName,
+            dayScore: entry.dayScore,
+            physScore: entry.physScore,
+            emoScore: entry.emoScore,
+            comment: entry.comment,
+            submittedAt: entry.submittedAt
+          })
+        }).catch(err => console.error('Ошибка отправки в Google Таблицу:', err));
+      }
       closeModal('dailyReviewModal');
       renderDailyReviewSection();
       showToast('Отчёт за день сохранён');
