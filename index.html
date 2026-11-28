@@ -1,8 +1,11 @@
-<!DOCTYPE html>
+html_code = '''<!DOCTYPE html>
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
   <meta name="theme-color" content="#0f1419" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -33,6 +36,7 @@
     .btn-ghost:hover { background: var(--surface2); color: var(--text); }
     .btn-danger { background: var(--danger); color: white; }
     .btn-sm { padding: 5px 10px; font-size: 0.8rem; }
+    .btn-xs { padding: 2px 7px; font-size: 0.75rem; border-radius: 6px; }
     .admin-badge { background: var(--warning); color: #000; font-size: 0.7rem; font-weight: 700; padding: 2px 8px; border-radius: 99px; }
     .tabs { display: flex; gap: 4px; padding: 12px 16px 0; overflow-x: auto; }
     .tab { flex-shrink: 0; padding: 8px 16px; border-radius: 8px 8px 0 0; background: transparent; color: var(--text-muted); border: none; font-weight: 500; cursor: pointer; font-family: inherit; font-size: 0.9rem; }
@@ -58,14 +62,17 @@
     .badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 6px; font-size: 0.75rem; font-weight: 500; background: var(--surface2); color: var(--text-muted); }
     .badge.responsible { background: rgba(59,130,246,0.15); color: #93c5fd; cursor: pointer; }
     .event-section { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
-    .event-section-title { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin-bottom: 4px; font-weight: 600; }
+    .event-section-title { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin-bottom: 4px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; }
     .inventory-text, .notes-text { font-size: 0.9rem; white-space: pre-wrap; }
     .inventory-text.empty, .notes-text.empty { color: var(--text-muted); font-style: italic; }
     .tasks-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
     .task-item { display: flex; align-items: flex-start; gap: 8px; background: var(--surface2); border-radius: 8px; padding: 8px 10px; font-size: 0.88rem; }
     .task-item.done { opacity: 0.65; }
     .task-item.done .task-text { text-decoration: line-through; }
+    .task-body { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
     .task-assignee { font-size: 0.72rem; font-weight: 600; color: #93c5fd; background: rgba(59,130,246,0.18); padding: 2px 6px; border-radius: 5px; white-space: nowrap; }
+    .task-author { font-size: 0.68rem; color: var(--text-muted); }
+    .task-controls { display: flex; gap: 4px; flex-shrink: 0; }
     .task-builder { display: flex; flex-direction: column; gap: 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
     .task-builder-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
     @media (max-width: 480px) { .task-builder-row { grid-template-columns: 1fr; } }
@@ -100,10 +107,11 @@
     .fab.visible { display: flex; }
     .toast { position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%) translateY(20px); background: var(--surface2); color: var(--text); padding: 10px 18px; border-radius: 10px; font-size: 0.9rem; opacity: 0; transition: all 0.25s; z-index: 300; pointer-events: none; box-shadow: var(--shadow); }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-    .status-bar { display: flex; align-items: center; gap: 8px; font-size: 0.8rem; color: var(--text-muted); margin-bottom: 12px; }
+    .status-bar { display: flex; align-items: center; gap: 8px; font-size: 0.8rem; color: var(--text-muted); margin-bottom: 12px; flex-wrap: wrap; }
     .notif-btn { margin-left: auto; }
-    .sync-status { font-size: 0.7rem; padding: 2px 8px; border-radius: 99px; background: var(--surface2); color: var(--text-muted); }
+    .sync-status { font-size: 0.7rem; padding: 2px 8px; border-radius: 99px; background: var(--surface2); color: var(--text-muted); cursor: pointer; }
     .sync-status.ok { background: rgba(34,197,94,0.15); color: #86efac; }
+    .user-select { background: var(--surface2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; font-size: 0.78rem; font-family: inherit; max-width: 150px; }
     .loading-overlay { position: fixed; inset: 0; background: rgba(15,20,25,0.85); display: flex; align-items: center; justify-content: center; z-index: 500; color: var(--text); font-size: 1rem; }
   </style>
 </head>
@@ -112,9 +120,10 @@
   <header class="header">
     <div>
       <div class="header-title">Смена 2–10 января</div>
-      <div class="header-sub">Организаторы · 2027 · <span id="syncStatus" class="sync-status">синхронизация</span></div>
+      <div class="header-sub">Организаторы · 2027 · <span id="syncStatus" class="sync-status" title="Нажмите для принудительного обновления">синхронизация</span></div>
     </div>
-    <div style="display:flex;align-items:center;gap:8px;">
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
+      <select id="currentUserSelect" class="user-select" title="Кто вы?"></select>
       <span id="adminBadge" class="admin-badge" style="display:none;">АДМИН</span>
       <button id="adminBtn" class="btn btn-ghost btn-sm">Войти</button>
     </div>
@@ -177,6 +186,30 @@
         <button type="submit" class="btn btn-primary">Сохранить</button>
       </div>
       <div id="deleteEventWrap" style="margin-top:12px;display:none;"><button type="button" class="btn btn-danger" id="deleteEvent" style="width:100%;">Удалить</button></div>
+    </form>
+  </div></div>
+
+  <div id="quickTaskModal" class="modal-overlay"><div class="modal">
+    <h2 id="quickTaskModalTitle">Новая задача</h2>
+    <form id="quickTaskForm">
+      <input type="hidden" id="qtEventId" />
+      <input type="hidden" id="qtTaskId" />
+      <div class="form-group">
+        <label>От кого (автор)</label>
+        <select id="qtAuthor" required></select>
+      </div>
+      <div class="form-group">
+        <label>Кому назначить</label>
+        <select id="qtAssignee"></select>
+      </div>
+      <div class="form-group">
+        <label>Текст задачи</label>
+        <input type="text" id="qtText" placeholder="Что нужно сделать..." required />
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" id="cancelQuickTask">Отмена</button>
+        <button type="submit" class="btn btn-primary">Сохранить</button>
+      </div>
     </form>
   </div></div>
 
@@ -294,29 +327,57 @@ const FLAGMANS = [
   {num:14,title:'Юлий'},{num:15,title:'Туман'},{num:16,title:'Хорошо'},
 ];
 
-let state = { organizers: [], events: [], isAdmin: false, selectedDate: DAYS[0].dateStr, draftTasks: [] };
+let state = {
+  organizers: [],
+  events: [],
+  isAdmin: false,
+  selectedDate: DAYS[0].dateStr,
+  draftTasks: [],
+  currentUserId: localStorage.getItem('smena_user_id') || '',
+  initialHtmlHash: null
+};
 
 function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
 function showToast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2500); }
 function openModal(id){ document.getElementById(id).classList.add('open'); }
 function closeModal(id){ document.getElementById(id).classList.remove('open'); }
 function formatTime(t){ return t||''; }
-function escapeHtml(s){ if(!s)return''; return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function escapeHtml(s){ if(!s)return''; return String(s).replace(/&/g,'&').replace(/</g,'<').replace(/>/g,'>').replace(/"/g,'"'); }
 function setSync(ok,text){ const el=document.getElementById('syncStatus'); el.textContent=text||(ok?'онлайн':'ошибка'); el.className='sync-status'+(ok?' ok':''); }
+
+function canModifyTask(task){
+  if(state.isAdmin) return true;
+  if(!task.authorId) return false;
+  return state.currentUserId && task.authorId === state.currentUserId;
+}
+
+function renderCurrentUserSelect(){
+  const sel=document.getElementById('currentUserSelect');
+  if(!sel) return;
+  sel.innerHTML=`<option value="">Я: не выбран</option>`+state.organizers.map(o=>`<option value="${o.id}">${escapeHtml(o.name)}</option>`).join('');
+  if(state.currentUserId && state.organizers.some(o=>o.id===state.currentUserId)){
+    sel.value=state.currentUserId;
+  } else {
+    state.currentUserId='';
+    localStorage.removeItem('smena_user_id');
+  }
+}
 
 async function notifyTask(eventData, task){
   const person = state.organizers.find(o=>o.id===task.assigneeId);
+  const author = state.organizers.find(o=>o.id===task.authorId);
   const name = person ? person.name : 'Организатор';
+  const fromText = author ? `\nОт: ${author.name}` : '';
   if('Notification' in window && Notification.permission === 'granted'){
     new Notification(`Задача для ${name}`, {
       body: `${eventData.title}: ${task.text}`
     });
   }
   const rawTg = (person?.telegram || '').trim();
-if(!TELEGRAM_BOT_TOKEN || TELEGRAM_BOT_TOKEN === 'ВСТАВЬТЕ_ТОКЕН_БОТА' || !rawTg) return false;
+  if(!TELEGRAM_BOT_TOKEN || TELEGRAM_BOT_TOKEN === 'ВСТАВЬТЕ_ТОКЕН_БОТА' || !rawTg) return false;
   const chatId = /^-?\d+$/.test(rawTg) ? rawTg : (rawTg.startsWith('@') ? rawTg : `@${rawTg}`);
   const timeText = eventData.timeStart ? ` (${eventData.timeStart}${eventData.timeEnd ? '–' + eventData.timeEnd : ''})` : '';
-  const message = `📌 Новая задача для ${name}\nМероприятие: ${eventData.title} · ${eventData.date}${timeText}\nЗадача: ${task.text}`;
+  const message = `📌 Новая задача для ${name}\nМероприятие: ${eventData.title} · ${eventData.date}${timeText}\nЗадача: ${task.text}${fromText}`;
   try{
     const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
       method: 'POST',
@@ -388,6 +449,72 @@ async function deleteOrganizerDb(id){
   if(error){ showToast('Ошибка удаления'); return false; } return true;
 }
 
+// Автоматическое обновление данных (Supabase Realtime + фоновый опрос + возврат на вкладку)
+function setupAutoSync(){
+  try{
+    sb.channel('realtime-smena')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'events' }, async () => {
+        await syncNow(true);
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'organizers' }, async () => {
+        await syncNow(true);
+      })
+      .subscribe();
+  }catch(e){
+    console.warn('Realtime недоступен, используем фоновый опрос:', e);
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if(document.visibilityState === 'visible'){
+      syncNow(true);
+      checkAppVersionUpdate();
+    }
+  });
+
+  window.addEventListener('online', () => {
+    syncNow(true);
+    checkAppVersionUpdate();
+  });
+
+  setInterval(() => syncNow(true), 8000);
+  setInterval(() => checkAppVersionUpdate(), 30000);
+}
+
+async function syncNow(silent = false){
+  if(document.querySelector('.modal-overlay.open')) return;
+  const prevE = JSON.stringify(state.events);
+  const prevO = JSON.stringify(state.organizers);
+  await loadData();
+  if(JSON.stringify(state.events) !== prevE || JSON.stringify(state.organizers) !== prevO){
+    renderCurrentUserSelect();
+    renderEvents();
+    renderOrganizers();
+    if(!silent) showToast('Данные обновлены');
+  }
+}
+
+// Автоматическое обновление самой HTML-страницы при деплое новой версии на GitHub Pages
+async function checkAppVersionUpdate(isInitial = false){
+  try{
+    const url = `${window.location.pathname}?_v=${Date.now()}`;
+    const res = await fetch(url, { cache: 'no-store' });
+    if(!res.ok) return;
+    const text = await res.text();
+    if(!text || text.length < 500) return;
+    if(isInitial || !state.initialHtmlHash){
+      state.initialHtmlHash = text;
+      return;
+    }
+    if(text !== state.initialHtmlHash){
+      if(document.querySelector('.modal-overlay.open')) return;
+      showToast('Обнаружена новая версия, обновляем...');
+      setTimeout(() => window.location.reload(), 900);
+    }
+  }catch(e){
+    // Игнорируем сетевые сбои при офлайне
+  }
+}
+
 function renderDaysNav(){
   const nav=document.getElementById('daysNav');
   nav.innerHTML=DAYS.map(d=>`<div class="day-chip ${d.dateStr===state.selectedDate?'active':''}" data-date="${d.dateStr}"><span class="day-num">${d.day}</span><span class="day-name">${d.weekday}</span></div>`).join('');
@@ -411,11 +538,20 @@ function renderTasksHtml(ev, interactive=false){
   if(!tasks.length) return `<div class="inventory-text empty">Задач пока нет</div>`;
   return `<div class="tasks-list">${tasks.map(t=>{
     const person=state.organizers.find(o=>o.id===t.assigneeId);
+    const author=state.organizers.find(o=>o.id===t.authorId);
     const assigneeLabel=person?escapeHtml(person.name):'Без ответственного';
+    const editable=interactive && canModifyTask(t);
     return `<div class="task-item ${t.done?'done':''}" data-task-id="${escapeHtml(t.id)}">
       ${interactive?`<input type="checkbox" class="task-toggle" data-event-id="${ev.id}" data-task-id="${escapeHtml(t.id)}" ${t.done?'checked':''} />`:''}
-      <span class="task-assignee">${assigneeLabel}</span>
-      <span class="task-text">${escapeHtml(t.text)}</span>
+      <div class="task-body">
+        <span class="task-assignee">${assigneeLabel}</span>
+        <span class="task-text">${escapeHtml(t.text)}</span>
+        ${author?`<span class="task-author">· от ${escapeHtml(author.name)}</span>`:''}
+      </div>
+      ${editable?`<div class="task-controls">
+        <button type="button" class="btn btn-ghost btn-xs btn-edit-task" data-event-id="${ev.id}" data-task-id="${escapeHtml(t.id)}" title="Изменить свою задачу">✏️</button>
+        <button type="button" class="btn btn-ghost btn-xs btn-del-task" data-event-id="${ev.id}" data-task-id="${escapeHtml(t.id)}" title="Удалить свою задачу">✕</button>
+      </div>`:''}
     </div>`;
   }).join('')}</div>`;
 }
@@ -431,7 +567,13 @@ function renderEvents(){
       <div class="event-time">${formatTime(ev.timeStart)}${ev.timeEnd?' – '+formatTime(ev.timeEnd):''}${status==='now'?' · СЕЙЧАС':status==='soon'?' · СКОРО':''}${ev.completed?' · ✓':''}</div>
       <div class="event-title">${escapeHtml(ev.title)}</div>
       <div class="event-meta">${responsibles.map(r=>`<span class="badge responsible" data-org-id="${r.id}">${escapeHtml(r.name)}</span>`).join('')}</div>
-      <div class="event-section"><div class="event-section-title">Задачи</div>${renderTasksHtml(ev,true)}</div>
+      <div class="event-section">
+        <div class="event-section-title">
+          <span>Задачи</span>
+          <button type="button" class="btn btn-ghost btn-xs btn-add-quick-task" data-id="${ev.id}">+ Задача</button>
+        </div>
+        ${renderTasksHtml(ev,true)}
+      </div>
       ${ev.notes?`<div class="event-section"><div class="event-section-title">Заметки</div><div class="notes-text">${escapeHtml(ev.notes)}</div></div>`:''}
       <div class="event-section"><div class="event-section-title">Инвентарь / костюмы / реквизит</div><div class="inventory-text ${ev.inventory?'':'empty'}">${ev.inventory?escapeHtml(ev.inventory):'Пока пусто — можно дописать'}</div></div>
       <div class="event-actions">
@@ -447,6 +589,23 @@ function renderEvents(){
     card.addEventListener('click',e=>{ if(e.target.closest('button')||e.target.closest('.badge')||e.target.closest('.task-item')) return; openView(card.dataset.id); });
   });
   list.querySelectorAll('.badge[data-org-id]').forEach(b=>b.addEventListener('click',e=>{ e.stopPropagation(); openOrgInfo(b.dataset.orgId); }));
+  list.querySelectorAll('.btn-add-quick-task').forEach(b=>b.addEventListener('click',e=>{
+    e.stopPropagation();
+    openQuickTaskModal(b.dataset.id, null);
+  }));
+  list.querySelectorAll('.btn-edit-task').forEach(b=>b.addEventListener('click',e=>{
+    e.stopPropagation();
+    openQuickTaskModal(b.dataset.eventId, b.dataset.taskId);
+  }));
+  list.querySelectorAll('.btn-del-task').forEach(b=>b.addEventListener('click',async e=>{
+    e.stopPropagation();
+    const ev=state.events.find(x=>x.id===b.dataset.eventId); if(!ev) return;
+    const task=(ev.tasks||[]).find(t=>t.id===b.dataset.taskId); if(!task) return;
+    if(!canModifyTask(task)){ showToast('Нельзя удалить чужую задачу'); return; }
+    if(!confirm('Удалить эту задачу?')) return;
+    ev.tasks=(ev.tasks||[]).filter(t=>t.id!==task.id);
+    if(await saveEvent(ev)){ renderEvents(); showToast('Задача удалена'); }
+  }));
   list.querySelectorAll('.task-toggle').forEach(cb=>cb.addEventListener('change',async e=>{
     e.stopPropagation();
     const ev=state.events.find(x=>x.id===cb.dataset.eventId); if(!ev) return;
@@ -463,6 +622,35 @@ function renderEvents(){
     ev.completed=!ev.completed;
     if(await saveEvent(ev)){ renderEvents(); showToast(ev.completed?'Отмечено':'Отметка снята'); }
   }));
+}
+
+function openQuickTaskModal(eventId, taskId = null){
+  const ev=state.events.find(e=>e.id===eventId); if(!ev) return;
+  const authorSel=document.getElementById('qtAuthor');
+  const assigneeSel=document.getElementById('qtAssignee');
+  authorSel.innerHTML=`<option value="">Выберите себя...</option>`+state.organizers.map(o=>`<option value="${o.id}">${escapeHtml(o.name)}</option>`).join('');
+  assigneeSel.innerHTML=`<option value="">Кому задача...</option>`+state.organizers.map(o=>`<option value="${o.id}">${escapeHtml(o.name)}</option>`).join('');
+
+  document.getElementById('qtEventId').value=eventId;
+  document.getElementById('qtTaskId').value=taskId || '';
+
+  if(taskId){
+    const task=(ev.tasks||[]).find(t=>t.id===taskId); if(!task) return;
+    if(!canModifyTask(task)){ showToast('Чужую задачу нельзя редактировать'); return; }
+    document.getElementById('quickTaskModalTitle').textContent='Редактировать задачу';
+    authorSel.value=task.authorId || state.currentUserId || '';
+    authorSel.disabled=!state.isAdmin;
+    assigneeSel.value=task.assigneeId || '';
+    document.getElementById('qtText').value=task.text || '';
+  } else {
+    document.getElementById('quickTaskModalTitle').textContent=`Задача · ${ev.title}`;
+    authorSel.disabled=false;
+    authorSel.value=state.currentUserId || '';
+    assigneeSel.value='';
+    document.getElementById('qtText').value='';
+  }
+  openModal('quickTaskModal');
+  setTimeout(()=>document.getElementById('qtText').focus(),100);
 }
 
 function renderOrganizers(){
@@ -515,9 +703,10 @@ function renderDraftTasks(){
   if(!state.draftTasks.length){ wrap.innerHTML=''; return; }
   wrap.innerHTML=state.draftTasks.map(t=>{
     const person=state.organizers.find(o=>o.id===t.assigneeId);
+    const editable=canModifyTask(t);
     return `<div class="task-draft-item">
       <div><span class="task-assignee">${person?escapeHtml(person.name):'Без ответственного'}</span> <span style="margin-left:6px;">${escapeHtml(t.text)}</span></div>
-      <button type="button" class="btn btn-ghost btn-sm btn-remove-draft" data-id="${escapeHtml(t.id)}">✕</button>
+      ${editable?`<button type="button" class="btn btn-ghost btn-sm btn-remove-draft" data-id="${escapeHtml(t.id)}">✕</button>`:''}
     </div>`;
   }).join('');
   wrap.querySelectorAll('.btn-remove-draft').forEach(b=>b.addEventListener('click',()=>{
@@ -617,9 +806,25 @@ function openOrgModal(id=null){
 
 async function init(){
   fillDateSelect();
+  await checkAppVersionUpdate(true);
   await loadData();
   document.getElementById('loadingOverlay').style.display='none';
+  renderCurrentUserSelect();
   renderDaysNav(); renderEvents(); renderOrganizers(); renderFlagmans(); updateAdminUI();
+  setupAutoSync();
+
+  document.getElementById('syncStatus').addEventListener('click', async () => {
+    setSync(true, 'обновляем...');
+    await syncNow(false);
+    await checkAppVersionUpdate();
+  });
+
+  document.getElementById('currentUserSelect').addEventListener('change', e => {
+    state.currentUserId = e.target.value;
+    if(state.currentUserId) localStorage.setItem('smena_user_id', state.currentUserId);
+    else localStorage.removeItem('smena_user_id');
+    renderEvents();
+  });
 
   document.querySelectorAll('.tab').forEach(tab=>{
     tab.addEventListener('click',()=>{
@@ -651,10 +856,58 @@ async function init(){
     const text=document.getElementById('taskInput').value.trim();
     const assigneeId=document.getElementById('taskAssignee').value;
     if(!text){ showToast('Введите текст задачи'); return; }
-    state.draftTasks.push({ id:uid(), text, assigneeId, done:false });
+    state.draftTasks.push({ id:uid(), text, assigneeId, authorId: state.currentUserId || '', done:false });
     document.getElementById('taskInput').value='';
     renderDraftTasks();
   });
+
+  document.getElementById('quickTaskForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const eventId = document.getElementById('qtEventId').value;
+    const taskId = document.getElementById('qtTaskId').value;
+    const authorId = document.getElementById('qtAuthor').value;
+    const assigneeId = document.getElementById('qtAssignee').value;
+    const text = document.getElementById('qtText').value.trim();
+    if(!authorId){ showToast('Выберите, от кого задача'); return; }
+    if(!text){ showToast('Введите текст задачи'); return; }
+
+    // Запоминаем выбранного пользователя
+    state.currentUserId = authorId;
+    localStorage.setItem('smena_user_id', authorId);
+    renderCurrentUserSelect();
+
+    // Подтягиваем свежую версию мероприятия перед записью, чтобы не затереть чужие задачи
+    await loadData();
+    const ev = state.events.find(x => x.id === eventId);
+    if(!ev){ showToast('Мероприятие не найдено'); return; }
+    ev.tasks = ev.tasks || [];
+
+    let isNew = false;
+    let targetTask = null;
+    if(taskId){
+      targetTask = ev.tasks.find(t => t.id === taskId);
+      if(!targetTask){ showToast('Задача не найдена'); return; }
+      if(!canModifyTask(targetTask)){ showToast('Чужую задачу нельзя исправлять'); return; }
+      targetTask.text = text;
+      targetTask.assigneeId = assigneeId;
+    } else {
+      isNew = true;
+      targetTask = { id: uid(), text, assigneeId, authorId, done: false };
+      ev.tasks.push(targetTask);
+    }
+
+    if(await saveEvent(ev)){
+      closeModal('quickTaskModal');
+      renderEvents();
+      if(isNew){
+        const sent = await notifyTask(ev, targetTask);
+        showToast(sent ? 'Задача добавлена и отправлена в TG' : 'Задача добавлена');
+      } else {
+        showToast('Задача обновлена');
+      }
+    }
+  });
+  document.getElementById('cancelQuickTask').addEventListener('click', () => closeModal('quickTaskModal'));
 
   document.getElementById('eventForm').addEventListener('submit',async e=>{
     e.preventDefault();
@@ -708,7 +961,7 @@ async function init(){
     if(await saveOrganizer(data)){
       const idx=state.organizers.findIndex(o=>o.id===id);
       if(idx!==-1) state.organizers[idx]=data; else state.organizers.push(data);
-      closeModal('orgModal'); renderOrganizers(); showToast('Сохранено');
+      closeModal('orgModal'); renderCurrentUserSelect(); renderOrganizers(); showToast('Сохранено');
     }
   });
   document.getElementById('cancelOrg').addEventListener('click',()=>closeModal('orgModal'));
@@ -717,7 +970,7 @@ async function init(){
     if(confirm('Удалить организатора?') && await deleteOrganizerDb(id)){
       state.organizers=state.organizers.filter(o=>o.id!==id);
       state.events.forEach(ev=>{ ev.responsibles=(ev.responsibles||[]).filter(rid=>rid!==id); });
-      closeModal('orgModal'); renderOrganizers(); renderEvents(); showToast('Удалён');
+      closeModal('orgModal'); renderCurrentUserSelect(); renderOrganizers(); renderEvents(); showToast('Удалён');
     }
   });
 
@@ -727,14 +980,12 @@ async function init(){
   });
 
   document.querySelectorAll('.modal-overlay').forEach(o=>o.addEventListener('click',e=>{ if(e.target===o) o.classList.remove('open'); }));
-
-  setInterval(async()=>{
-    const prevE=JSON.stringify(state.events), prevO=JSON.stringify(state.organizers);
-    await loadData();
-    if(JSON.stringify(state.events)!==prevE || JSON.stringify(state.organizers)!==prevO){ renderEvents(); renderOrganizers(); }
-  }, 30000);
 }
 init();
 </script>
 </body>
-</html>
+</html>'''
+
+with open('index.html', 'w', encoding='utf-8') as f:
+    f.write(html_code)
+print("Saved index.html successfully")
