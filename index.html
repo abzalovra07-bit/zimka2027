@@ -158,7 +158,7 @@
     <div id="panel-schedule" class="panel active">
       <div class="status-bar">
         <span id="currentDayLabel"></span>
-        <button id="notifBtn" class="btn btn-ghost btn-sm notif-btn">🔔 Уведомления</button>
+        <button type="button" id="tgGuideBtn" class="btn btn-ghost btn-sm notif-btn">📲 Инструкция ТГ</button>
       </div>
       <div class="days-nav" id="daysNav"></div>
       <div class="events-list" id="eventsList"></div>
@@ -192,11 +192,11 @@
       <div class="form-group">
         <label>Задачи</label>
         <div class="task-builder">
+          <div class="checkbox-group" id="taskAssignees"></div>
           <div class="task-builder-row">
-            <select id="taskAssignee"></select>
+            <input type="text" id="taskInput" placeholder="Что нужно сделать..." />
             <button type="button" class="btn btn-ghost btn-sm" id="addTaskBtn">+ Добавить задачу</button>
           </div>
-          <input type="text" id="taskInput" placeholder="Что нужно сделать..." />
           <div id="taskDraftList" class="tasks-list"></div>
         </div>
       </div>
@@ -221,8 +221,8 @@
         <select id="qtAuthor" required></select>
       </div>
       <div class="form-group">
-        <label>Кому назначить</label>
-        <select id="qtAssignee"></select>
+        <label>Кому назначить (можно выбрать нескольких)</label>
+        <div class="checkbox-group" id="qtAssignees"></div>
       </div>
       <div class="form-group">
         <label>Текст задачи</label>
@@ -350,6 +350,22 @@
         <button type="button" class="btn btn-ghost" id="sendDrBlastBtn" style="width:100%;">📣 Отправить уведомление всем в Telegram сейчас</button>
       </div>
     </form>
+  </div></div>
+
+  <div id="tgGuideModal" class="modal-overlay"><div class="modal">
+    <h2>Как подключить уведомления в Telegram</h2>
+    <div style="font-size:0.9rem;color:var(--text);line-height:1.6;">
+      <p style="margin-bottom:10px;">Чтобы бот присылал задачи и вечернюю форму в <strong>23:00</strong> прямо в Telegram, каждому организатору нужно указать свой числовой <strong>Telegram ID</strong>:</p>
+      <p style="margin-bottom:12px;color:var(--text-muted);">
+        1. Откройте Telegram и напишите боту <strong>@userinfobot</strong> (или найдите бота смены и нажмите <strong>/start</strong>).<br>
+        2. Скопируйте ваш числовой <strong>ID</strong> (например, <code>512345678</code>).<br>
+        3. Откройте вкладку <strong>«Организаторы»</strong>, нажмите на свою карточку (админ — <strong>«Изменить»</strong>) и вставьте число в поле <strong>«Telegram ID»</strong>.<br>
+        4. Нажмите <strong>«Сохранить»</strong> — после этого уведомления о задачах и итогах дня в 23:00 начнут приходить в личку.
+      </p>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-primary" id="closeTgGuideModal">Понятно</button>
+    </div>
   </div></div>
 
   <div id="toast" class="toast"></div>
@@ -480,32 +496,42 @@ function renderCurrentUserSelect(){
   }
 }
 
+function getTaskAssigneeIds(task){
+  if(Array.isArray(task.assigneeIds) && task.assigneeIds.length) return task.assigneeIds;
+  return task.assigneeId ? [task.assigneeId] : [];
+}
+
 async function notifyTask(eventData, task){
-  const person = state.organizers.find(o=>o.id===task.assigneeId);
+  const assigneeIds = getTaskAssigneeIds(task);
+  const people = assigneeIds.map(id => state.organizers.find(o=>o.id===id)).filter(Boolean);
   const author = state.organizers.find(o=>o.id===task.authorId);
-  const name = person ? person.name : 'Организатор';
+  const names = people.length ? people.map(p=>p.name).join(', ') : 'Организатор';
   const fromText = author ? `\nОт: ${author.name}` : '';
   if('Notification' in window && Notification.permission === 'granted'){
-    new Notification(`Задача для ${name}`, {
+    new Notification(`Задача для ${names}`, {
       body: `${eventData.title}: ${task.text}`
     });
   }
-  const { chatId } = parseTgField(person?.telegram);
-  if(!TELEGRAM_BOT_TOKEN || TELEGRAM_BOT_TOKEN === 'ВСТАВЬТЕ_НОВЫЙ_ТОКЕН_БОТА' || !chatId) return false;
+  if(!TELEGRAM_BOT_TOKEN || TELEGRAM_BOT_TOKEN === 'ВСТАВЬТЕ_НОВЫЙ_ТОКЕН_БОТА' || !people.length) return 0;
   const timeText = eventData.timeStart ? ` (${eventData.timeStart}${eventData.timeEnd ? '–' + eventData.timeEnd : ''})` : '';
-  const message = `📌 Новая задача для ${name}\nМероприятие: ${eventData.title} · ${eventData.date}${timeText}\nЗадача: ${task.text}${fromText}`;
-  try{
-    const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatId, text: message })
-    });
-    const data = await res.json();
-    return !!data.ok;
-  }catch(err){
-    console.error('Ошибка отправки в Telegram:', err);
-    return false;
+  let sentCount = 0;
+  for(const person of people){
+    const { chatId } = parseTgField(person?.telegram);
+    if(!chatId) continue;
+    const message = `📌 Новая задача для ${person.name}\nМероприятие: ${eventData.title} · ${eventData.date}${timeText}\nЗадача: ${task.text}${fromText}`;
+    try{
+      const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: chatId, text: message })
+      });
+      const data = await res.json();
+      if(data && data.ok) sentCount++;
+    }catch(err){
+      console.error('Ошибка отправки в Telegram:', err);
+    }
   }
+  return sentCount;
 }
 
 async function loadData(){
@@ -909,9 +935,10 @@ function renderTasksHtml(ev, interactive=false){
   const tasks=ev.tasks||[];
   if(!tasks.length) return `<div class="inventory-text empty">Задач пока нет</div>`;
   return `<div class="tasks-list">${tasks.map(t=>{
-    const person=state.organizers.find(o=>o.id===t.assigneeId);
+    const ids=getTaskAssigneeIds(t);
+    const people=ids.map(id=>state.organizers.find(o=>o.id===id)).filter(Boolean);
     const author=state.organizers.find(o=>o.id===t.authorId);
-    const assigneeLabel=person?escapeHtml(person.name):'Без ответственного';
+    const assigneeLabel=people.length?escapeHtml(people.map(p=>p.name).join(', ')):'Без ответственного';
     const editable=interactive && canModifyTask(t);
     return `<div class="task-item ${t.done?'done':''}" data-task-id="${escapeHtml(t.id)}">
       ${interactive?`<input type="checkbox" class="task-toggle" data-event-id="${ev.id}" data-task-id="${escapeHtml(t.id)}" ${t.done?'checked':''} />`:''}
@@ -1000,9 +1027,9 @@ function renderEvents(){
 function openQuickTaskModal(eventId, taskId = null){
   const ev=state.events.find(e=>e.id===eventId); if(!ev) return;
   const authorSel=document.getElementById('qtAuthor');
-  const assigneeSel=document.getElementById('qtAssignee');
+  const assigneesWrap=document.getElementById('qtAssignees');
   authorSel.innerHTML=`<option value="">Выберите себя...</option>`+state.organizers.map(o=>`<option value="${o.id}">${escapeHtml(o.name)}</option>`).join('');
-  assigneeSel.innerHTML=`<option value="">Кому задача...</option>`+state.organizers.map(o=>`<option value="${o.id}">${escapeHtml(o.name)}</option>`).join('');
+  assigneesWrap.innerHTML=state.organizers.map(o=>`<label class="checkbox-label"><input type="checkbox" name="qtResp" value="${o.id}"/> ${escapeHtml(o.name)}</label>`).join('');
 
   document.getElementById('qtEventId').value=eventId;
   document.getElementById('qtTaskId').value=taskId || '';
@@ -1013,13 +1040,15 @@ function openQuickTaskModal(eventId, taskId = null){
     document.getElementById('quickTaskModalTitle').textContent='Редактировать задачу';
     authorSel.value=task.authorId || state.currentUserId || '';
     authorSel.disabled=!state.isAdmin;
-    assigneeSel.value=task.assigneeId || '';
+    getTaskAssigneeIds(task).forEach(id=>{
+      const cb=assigneesWrap.querySelector(`input[value="${id}"]`);
+      if(cb) cb.checked=true;
+    });
     document.getElementById('qtText').value=task.text || '';
   } else {
     document.getElementById('quickTaskModalTitle').textContent=`Задача · ${ev.title}`;
     authorSel.disabled=false;
     authorSel.value=state.currentUserId || '';
-    assigneeSel.value='';
     document.getElementById('qtText').value='';
   }
   openModal('quickTaskModal');
@@ -1071,18 +1100,19 @@ function fillDateSelect(){
 }
 
 function fillTaskAssigneeSelect(){
-  const sel=document.getElementById('taskAssignee');
-  sel.innerHTML=`<option value="">Кому задача...</option>`+state.organizers.map(o=>`<option value="${o.id}">${escapeHtml(o.name)}</option>`).join('');
+  const wrap=document.getElementById('taskAssignees');
+  wrap.innerHTML=state.organizers.map(o=>`<label class="checkbox-label"><input type="checkbox" name="draftTaskResp" value="${o.id}"/> ${escapeHtml(o.name)}</label>`).join('');
 }
 
 function renderDraftTasks(){
   const wrap=document.getElementById('taskDraftList');
   if(!state.draftTasks.length){ wrap.innerHTML=''; return; }
   wrap.innerHTML=state.draftTasks.map(t=>{
-    const person=state.organizers.find(o=>o.id===t.assigneeId);
+    const ids=getTaskAssigneeIds(t);
+    const people=ids.map(id=>state.organizers.find(o=>o.id===id)).filter(Boolean);
     const editable=canModifyTask(t);
     return `<div class="task-draft-item">
-      <div><span class="task-assignee">${person?escapeHtml(person.name):'Без ответственного'}</span> <span style="margin-left:6px;">${escapeHtml(t.text)}</span></div>
+      <div><span class="task-assignee">${people.length?escapeHtml(people.map(p=>p.name).join(', ')):'Без ответственного'}</span> <span style="margin-left:6px;">${escapeHtml(t.text)}</span></div>
       ${editable?`<button type="button" class="btn btn-ghost btn-sm btn-remove-draft" data-id="${escapeHtml(t.id)}">✕</button>`:''}
     </div>`;
   }).join('');
@@ -1098,7 +1128,6 @@ function openEventModal(id=null){
   const resp=document.getElementById('eventResponsibles');
   resp.innerHTML=state.organizers.map(o=>`<label class="checkbox-label"><input type="checkbox" name="resp" value="${o.id}"/> ${escapeHtml(o.name)}</label>`).join('')||'<span style="color:var(--text-muted)">Нет организаторов</span>';
   document.getElementById('taskInput').value='';
-  document.getElementById('taskAssignee').value='';
   if(id){
     const ev=state.events.find(e=>e.id===id); if(!ev) return;
     document.getElementById('eventModalTitle').textContent='Редактировать';
@@ -1243,10 +1272,11 @@ async function init(){
 
   document.getElementById('addTaskBtn').addEventListener('click',()=>{
     const text=document.getElementById('taskInput').value.trim();
-    const assigneeId=document.getElementById('taskAssignee').value;
+    const assigneeIds=[...document.querySelectorAll('#taskAssignees input:checked')].map(c=>c.value);
     if(!text){ showToast('Введите текст задачи'); return; }
-    state.draftTasks.push({ id:uid(), text, assigneeId, authorId: state.currentUserId || '', done:false });
+    state.draftTasks.push({ id:uid(), text, assigneeId: assigneeIds[0] || '', assigneeIds, authorId: state.currentUserId || '', done:false });
     document.getElementById('taskInput').value='';
+    document.querySelectorAll('#taskAssignees input:checked').forEach(c=>c.checked=false);
     renderDraftTasks();
   });
 
@@ -1255,7 +1285,8 @@ async function init(){
     const eventId = document.getElementById('qtEventId').value;
     const taskId = document.getElementById('qtTaskId').value;
     const authorId = document.getElementById('qtAuthor').value;
-    const assigneeId = document.getElementById('qtAssignee').value;
+    const assigneeIds = [...document.querySelectorAll('#qtAssignees input:checked')].map(c=>c.value);
+    const assigneeId = assigneeIds[0] || '';
     const text = document.getElementById('qtText').value.trim();
     if(!authorId){ showToast('Выберите, от кого задача'); return; }
     if(!text){ showToast('Введите текст задачи'); return; }
@@ -1277,9 +1308,10 @@ async function init(){
       if(!canModifyTask(targetTask)){ showToast('Чужую задачу нельзя исправлять'); return; }
       targetTask.text = text;
       targetTask.assigneeId = assigneeId;
+      targetTask.assigneeIds = assigneeIds;
     } else {
       isNew = true;
-      targetTask = { id: uid(), text, assigneeId, authorId, done: false };
+      targetTask = { id: uid(), text, assigneeId, assigneeIds, authorId, done: false };
       ev.tasks.push(targetTask);
     }
 
@@ -1287,8 +1319,8 @@ async function init(){
       closeModal('quickTaskModal');
       renderEvents();
       if(isNew){
-        const sent = await notifyTask(ev, targetTask);
-        showToast(sent ? 'Задача добавлена и отправлена в TG' : 'Задача добавлена');
+        const sentCount = await notifyTask(ev, targetTask);
+        showToast(sentCount > 0 ? `Задача добавлена и отправлена в TG (${sentCount})` : 'Задача добавлена');
       } else {
         showToast('Задача обновлена');
       }
@@ -1313,7 +1345,7 @@ async function init(){
       const addedTasks=data.tasks.filter(t=>!prevTaskIds.has(t.id));
       let sentCount=0;
       for(const t of addedTasks){
-        if(await notifyTask(data, t)) sentCount++;
+        sentCount += await notifyTask(data, t);
       }
       closeModal('eventModal'); renderEvents();
       if(sentCount>0) showToast(`Сохранено и отправлено в TG (${sentCount})`);
@@ -1444,10 +1476,8 @@ async function init(){
     showToast(sent > 0 ? `Форма открыта, отправлено в TG: ${sent}` : 'Форма открыта (проверьте TG ID у организаторов)');
   });
 
-  document.getElementById('notifBtn').addEventListener('click',()=>{
-    if(!('Notification' in window)){ showToast('Браузер не поддерживает уведомления'); return; }
-    Notification.requestPermission().then(p=>showToast(p==='granted'?'Уведомления включены':'Разрешение не получено'));
-  });
+  document.getElementById('tgGuideBtn').addEventListener('click', () => openModal('tgGuideModal'));
+  document.getElementById('closeTgGuideModal').addEventListener('click', () => closeModal('tgGuideModal'));
 
   document.querySelectorAll('.modal-overlay').forEach(o=>o.addEventListener('click',e=>{ if(e.target===o) o.classList.remove('open'); }));
 
