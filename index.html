@@ -241,7 +241,8 @@
       <div class="form-group"><label>Имя</label><input type="text" id="orgName" required /></div>
       <div class="form-group"><label>Роль</label><input type="text" id="orgRole" /></div>
       <div class="form-group"><label>Телефон</label><input type="tel" id="orgPhone" /></div>
-      <div class="form-group"><label>Telegram (chat_id или @username)</label><input type="text" id="orgTelegram" placeholder="Например: 512345678" /></div>
+      <div class="form-group"><label>Telegram @username (для ссылки и связи)</label><input type="text" id="orgTelegram" placeholder="Например: @username" /></div>
+      <div class="form-group"><label>Telegram ID (числовой chat_id для бота)</label><input type="text" id="orgTelegramId" placeholder="Например: 512345678" /></div>
       <div class="modal-actions">
         <button type="button" class="btn btn-ghost" id="cancelOrg">Отмена</button>
         <button type="submit" class="btn btn-primary">Сохранить</button>
@@ -268,7 +269,7 @@ const SUPABASE_URL = 'https://lhykczqwkgybdjdytjgg.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_beEu6tuM7MErQ5J2PMrwwQ_FQ9-J0M4';
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const ADMIN_PASSWORD = '12345';
-const TELEGRAM_BOT_TOKEN = '9256541417:AAHSI-BuPAYoRMwamJfdFj9TQLoKmdpfx_U';
+const TELEGRAM_BOT_TOKEN = 'ВСТАВЬТЕ_НОВЫЙ_ТОКЕН_БОТА';
 
 const DAYS = [];
 for (let d = 2; d <= 10; d++) {
@@ -345,6 +346,26 @@ function formatTime(t){ return t||''; }
 function escapeHtml(s){ if(!s)return''; return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function setSync(ok,text){ const el=document.getElementById('syncStatus'); el.textContent=text||(ok?'онлайн':'ошибка'); el.className='sync-status'+(ok?' ok':''); }
 
+function parseTgField(raw){
+  const val = (raw || '').trim();
+  if(!val) return { username: '', chatId: '' };
+  const parts = val.split('|').map(s => s.trim()).filter(Boolean);
+  let username = '', chatId = '';
+  for(const p of parts){
+    if(/^-?\d+$/.test(p)) chatId = p;
+    else username = p.startsWith('@') ? p : `@${p.replace(/^@+/, '')}`;
+  }
+  return { username, chatId };
+}
+
+function packTgField(username, chatId){
+  const u = (username || '').trim();
+  const normU = u ? (u.startsWith('@') ? u : `@${u.replace(/^@+/, '')}`) : '';
+  const id = (chatId || '').trim();
+  if(normU && id) return `${normU} | ${id}`;
+  return normU || id || '';
+}
+
 function canModifyTask(task){
   if(state.isAdmin) return true;
   if(!task.authorId) return false;
@@ -367,20 +388,16 @@ async function notifyTask(eventData, task){
   const person = state.organizers.find(o=>o.id===task.assigneeId);
   const author = state.organizers.find(o=>o.id===task.authorId);
   const name = person ? person.name : 'Организатор';
-  const fromText = author ? `
-От: ${author.name}` : '';
+  const fromText = author ? `\nОт: ${author.name}` : '';
   if('Notification' in window && Notification.permission === 'granted'){
     new Notification(`Задача для ${name}`, {
       body: `${eventData.title}: ${task.text}`
     });
   }
-  const rawTg = (person?.telegram || '').trim();
-  if(!TELEGRAM_BOT_TOKEN || TELEGRAM_BOT_TOKEN === 'ВСТАВЬТЕ_ТОКЕН_БОТА' || !rawTg) return false;
-  const chatId = /^-?\d+$/.test(rawTg) ? rawTg : (rawTg.startsWith('@') ? rawTg : `@${rawTg}`);
+  const { chatId } = parseTgField(person?.telegram);
+  if(!TELEGRAM_BOT_TOKEN || TELEGRAM_BOT_TOKEN === 'ВСТАВЬТЕ_НОВЫЙ_ТОКЕН_БОТА' || !chatId) return false;
   const timeText = eventData.timeStart ? ` (${eventData.timeStart}${eventData.timeEnd ? '–' + eventData.timeEnd : ''})` : '';
-  const message = `📌 Новая задача для ${name}
-Мероприятие: ${eventData.title} · ${eventData.date}${timeText}
-Задача: ${task.text}${fromText}`;
+  const message = `📌 Новая задача для ${name}\nМероприятие: ${eventData.title} · ${eventData.date}${timeText}\nЗадача: ${task.text}${fromText}`;
   try{
     const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
       method: 'POST',
@@ -452,7 +469,6 @@ async function deleteOrganizerDb(id){
   if(error){ showToast('Ошибка удаления'); return false; } return true;
 }
 
-// Автоматическое обновление данных (Supabase Realtime + фоновый опрос + возврат на вкладку)
 function setupAutoSync(){
   try{
     sb.channel('realtime-smena')
@@ -496,7 +512,6 @@ async function syncNow(silent = false){
   }
 }
 
-// Автоматическое обновление самой HTML-страницы при деплое новой версии на GitHub Pages
 async function checkAppVersionUpdate(isInitial = false){
   try{
     const url = `${window.location.pathname}?_v=${Date.now()}`;
@@ -513,9 +528,7 @@ async function checkAppVersionUpdate(isInitial = false){
       showToast('Обнаружена новая версия, обновляем...');
       setTimeout(() => window.location.reload(), 900);
     }
-  }catch(e){
-    // Игнорируем сетевые сбои при офлайне
-  }
+  }catch(e){}
 }
 
 function renderDaysNav(){
@@ -663,7 +676,11 @@ function renderOrganizers(){
   empty.style.display='none';
   list.innerHTML=state.organizers.map(o=>`<div class="org-card" data-id="${o.id}" style="cursor:pointer;">
     <div class="org-info"><h3>${escapeHtml(o.name)}</h3>
-    <p>${o.role?escapeHtml(o.role)+' · ':''}${o.phone?escapeHtml(o.phone):''}${o.telegram?' · '+escapeHtml(o.telegram):''}</p></div>
+    <p>${(() => {
+      const tg = parseTgField(o.telegram);
+      const tgLabel = tg.username ? `${escapeHtml(tg.username)}${tg.chatId ? ' ✓' : ''}` : (tg.chatId ? `ID: ${escapeHtml(tg.chatId)}` : '');
+      return `${o.role?escapeHtml(o.role)+' · ':''}${o.phone?escapeHtml(o.phone):''}${tgLabel?' · '+tgLabel:''}`;
+    })()}</p></div>
     ${state.isAdmin?`<button class="btn btn-ghost btn-sm btn-edit-org" data-id="${o.id}">Изменить</button>`:''}
   </div>`).join('');
   list.querySelectorAll('.org-card').forEach(card=>{
@@ -783,7 +800,15 @@ function openOrgInfo(id){
   document.getElementById('viewEventBody').innerHTML=`
     <div style="margin-bottom:12px;"><div class="event-section-title">Роль</div><div>${escapeHtml(o.role||'—')}</div></div>
     <div style="margin-bottom:12px;"><div class="event-section-title">Телефон</div><div>${o.phone?`<a href="tel:${escapeHtml(o.phone)}" style="color:var(--accent)">${escapeHtml(o.phone)}</a>`:'—'}</div></div>
-    <div style="margin-bottom:12px;"><div class="event-section-title">Telegram</div><div>${o.telegram?`<a href="https://t.me/${escapeHtml(o.telegram.replace('@',''))}" target="_blank" style="color:var(--accent)">${escapeHtml(o.telegram)}</a>`:'—'}</div></div>`;
+    ${(() => {
+      const tg = parseTgField(o.telegram);
+      const userLink = tg.username
+        ? `<a href="https://t.me/${escapeHtml(tg.username.replace('@',''))}" target="_blank" style="color:var(--accent)">${escapeHtml(tg.username)}</a>`
+        : '—';
+      const idText = tg.chatId ? escapeHtml(tg.chatId) : 'не указан';
+      return `<div style="margin-bottom:12px;"><div class="event-section-title">Telegram</div><div>${userLink}</div></div>
+              <div style="margin-bottom:12px;"><div class="event-section-title">Telegram ID (уведомления бота)</div><div style="color:${tg.chatId?'var(--text)':'var(--text-muted)'}">${idText}</div></div>`;
+    })()}`;
   document.getElementById('viewEditInv').style.display='none';
   openModal('viewEventModal');
 }
@@ -796,7 +821,9 @@ function openOrgModal(id=null){
     document.getElementById('orgName').value=o.name||'';
     document.getElementById('orgRole').value=o.role||'';
     document.getElementById('orgPhone').value=o.phone||'';
-    document.getElementById('orgTelegram').value=o.telegram||'';
+    const tg = parseTgField(o.telegram);
+    document.getElementById('orgTelegram').value=tg.username||'';
+    document.getElementById('orgTelegramId').value=tg.chatId||'';
     document.getElementById('deleteOrgWrap').style.display='block';
   } else {
     document.getElementById('orgModalTitle').textContent='Новый организатор';
@@ -874,12 +901,10 @@ async function init(){
     if(!authorId){ showToast('Выберите, от кого задача'); return; }
     if(!text){ showToast('Введите текст задачи'); return; }
 
-    // Запоминаем выбранного пользователя
     state.currentUserId = authorId;
     localStorage.setItem('smena_user_id', authorId);
     renderCurrentUserSelect();
 
-    // Подтягиваем свежую версию мероприятия перед записью, чтобы не затереть чужие задачи
     await loadData();
     const ev = state.events.find(x => x.id === eventId);
     if(!ev){ showToast('Мероприятие не найдено'); return; }
@@ -959,8 +984,9 @@ async function init(){
   document.getElementById('orgForm').addEventListener('submit',async e=>{
     e.preventDefault();
     const id=document.getElementById('orgId').value||uid();
+    const packedTg = packTgField(document.getElementById('orgTelegram').value, document.getElementById('orgTelegramId').value);
     const data={ id, name:document.getElementById('orgName').value.trim(), role:document.getElementById('orgRole').value.trim(),
-      phone:document.getElementById('orgPhone').value.trim(), telegram:document.getElementById('orgTelegram').value.trim() };
+      phone:document.getElementById('orgPhone').value.trim(), telegram:packedTg };
     if(await saveOrganizer(data)){
       const idx=state.organizers.findIndex(o=>o.id===id);
       if(idx!==-1) state.organizers[idx]=data; else state.organizers.push(data);
